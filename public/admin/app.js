@@ -2179,6 +2179,10 @@
       const visible = state.tags.filter((tag) => !moduleId || !tag.categoryId || tag.categoryId === moduleId);
       const moduleName = moduleId ? state.categories.find((c) => c.id === moduleId)?.name : '';
       const unassigned = state.subtags.filter((item) => !item.tagId);
+      // 点开一个标签后，只展示这一个标签的详情，其它标签先收起；返回按钮回列表
+      const selected = state.openTagId ? visible.find((tag) => tag.id === state.openTagId) : null;
+      if (!selected && state.openTagId) state.openTagId = null;
+      const rendered = selected ? [selected] : visible;
 
       const chip = (item) => `<span class="subtag-chip">${esc(item.name)}<button type="button"
         data-action="delete-subtag" data-id="${esc(item.id)}" data-name="${esc(item.name)}" aria-label="删除子标签">×</button></span>`;
@@ -2197,13 +2201,18 @@
           </select>
           <span class="muted small">${moduleId ? `当前模块：${esc(moduleName)} · 标签 ${visible.length} 个` : `共 ${visible.length} 个标签`}</span>
         </div>
+        ${selected ? `<div class="tag-backbar">
+          <button class="btn small ghost" type="button" data-action="tag-back">← 返回全部标签</button>
+          <span class="muted small">正在编辑：${esc(selected.name)}</span>
+        </div>` : ''}
         <div class="tag-accordion">
-          ${visible.length ? visible.map((tag, index) => {
+          ${rendered.length ? rendered.map((tag) => {
+            const index = visible.indexOf(tag);
             const owner = tag.categoryId
               ? (state.categories.find((category) => category.id === tag.categoryId)?.name || '未知分类')
               : '全局';
             const subs = subtagsOf(tag.id);
-            return `<details class="tag-card" data-tag-id="${esc(tag.id)}"${state.openTagId === tag.id ? ' open' : ''}>
+            return `<details class="tag-card" data-tag-id="${esc(tag.id)}"${(selected && selected.id === tag.id) || (!selected && state.openTagId === tag.id) ? ' open' : ''}>
               <summary class="tag-summary">
                 <span class="tag-name">${esc(tag.name)}</span>
                 <span class="tag-owner">${esc(owner)}</span>
@@ -2244,17 +2253,17 @@
             <span class="muted small">（这些是作品里用过、还没挂到具体标签下的子标签，挂靠后可在标签下统一管理）</span>
           </div>` : ''}`;
 
-      // 折叠式：同一时间只展开一个标签，避免子标签铺满整页
+      // 折叠式：点开一个只显示它自己的详情，返回按钮回全部列表
       const cards = Array.from(host.querySelectorAll('details.tag-card'));
       for (const card of cards) {
         card.addEventListener('toggle', () => {
-          if (card.open) {
-            state.openTagId = card.dataset.tagId || null;
-            for (const other of cards) {
-              if (other !== card && other.open) other.open = false;
-            }
-          } else if (state.openTagId === card.dataset.tagId) {
+          const id = card.dataset.tagId || null;
+          if (card.open && state.openTagId !== id) {
+            state.openTagId = id;
+            renderTagRows().catch(reportError);
+          } else if (!card.open && state.openTagId === id) {
             state.openTagId = null;
+            renderTagRows().catch(reportError);
           }
         });
       }
@@ -2263,6 +2272,7 @@
       if (moduleSelect) {
         moduleSelect.addEventListener('change', (event) => {
           state.tagModule = event.target.value;
+          state.openTagId = null;
           renderTagRows().catch(reportError);
         });
       }
@@ -3049,6 +3059,10 @@
         break;
       case 'delete-tag':
         deleteTag(id, button.dataset.name || '');
+        break;
+      case 'tag-back':
+        state.openTagId = null;
+        renderTagRows().catch(reportError);
         break;
       case 'delete-subtag':
         deleteSubtag(id, button.dataset.name || '');

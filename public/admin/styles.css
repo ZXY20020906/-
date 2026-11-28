@@ -280,6 +280,12 @@ a.btn { color: var(--text); text-decoration: none; display: inline-flex; align-i
 
 /* 标签分类：折叠式手风琴。默认只显示一行摘要，点开才看编辑项 + 子标签。 */
 .tag-accordion { display: grid; gap: 8px; }
+.tag-backbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
 .tag-card {
   border: 1px solid var(--line);
   border-radius: 10px;
