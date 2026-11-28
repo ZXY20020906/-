@@ -14,6 +14,7 @@
     tags: [],
     subtags: [],
     tagModule: '',
+    openTagId: null,
     importDirs: [],
     booted: false,
   };
@@ -698,6 +699,124 @@
     dialog.innerHTML = '';
   }
 
+  // ------------------------------------------------------------ 作品大图预览
+  // 列表缩略图 / 编辑弹层都能打开；← → 切换、Esc 关闭；预览里可直接「编辑」。
+  const previewState = { index: -1 };
+
+  function previewItems() {
+    return Array.isArray(state.wallpapers.items) ? state.wallpapers.items : [];
+  }
+
+  function currentPreviewItem() {
+    const items = previewItems();
+    return items[previewState.index] || null;
+  }
+
+  /** 预览舞台：视频用 controls；ZIP 资源包只有封面时才显示封面。 */
+  function previewAssetHtml(item, options = {}) {
+    if (!item || !item.url) return '<div class="preview-empty">没有可预览的文件</div>';
+    const cover = item.posterUrl || (item.thumbUrl && item.thumbUrl !== item.url ? item.thumbUrl : null);
+    if (isBundleAsset(item)) {
+      return cover
+        ? `<img class="preview-media" src="${esc(cover)}" alt="${esc(item.title)}">`
+        : '<div class="preview-empty">ZIP 资源包没有画面；可先在编辑里上传封面图</div>';
+    }
+    if (item.mime && item.mime.startsWith('video/')) {
+      return `<video class="preview-media" src="${esc(item.url)}"${options.autoplay === false ? '' : ' autoplay'} muted playsinline controls preload="metadata"${cover ? ` poster="${esc(cover)}"` : ''}></video>`;
+    }
+    return `<img class="preview-media" src="${esc(item.url)}" alt="${esc(item.title)}">`;
+  }
+
+  function previewMetaHtml(item) {
+    const tags = [
+      ...(item.tags || []).map((tag) => `<span class="tag-chip">${esc(tag)}</span>`),
+      ...(item.subtag ? [`<span class="tag-chip subtag">${esc(item.subtag)}</span>`] : []),
+    ].join('') || '<span class="muted small">未打标签</span>';
+    const tech = [
+      formatLabel(item.mime),
+      item.width ? `${item.width}×${item.height}` : '',
+      item.fps ? `${item.fps}fps` : '',
+      item.durationMs ? formatDuration(item.durationMs) : '',
+      formatBytes(item.bytes),
+    ].filter(Boolean).join(' · ');
+    return `
+      <div class="preview-badges">
+        <span class="badge ${esc(item.status)}">${esc(STATUS_LABEL[item.status] || item.status)}</span>
+        <span class="badge ${item.reviewStatus === 'approved' ? 'approved' : 'pending'}">${item.reviewStatus === 'approved' ? '已审核' : '未审核'}</span>
+        ${item.featured ? '<span class="badge">置顶</span>' : ''}
+        ${item.needsVariant ? '<span class="badge warn">待转码</span>' : ''}
+        <span class="badge fmt">${esc(tech)}</span>
+      </div>
+      <div class="preview-tags">${tags}</div>`;
+  }
+
+  function renderPreview() {
+    const dialog = $('#preview-dialog');
+    const item = currentPreviewItem();
+    if (!dialog) return;
+    if (!item) { closePreview(); return; }
+    const items = previewItems();
+    const total = items.length;
+    const position = previewState.index + 1;
+    const canEdit = isAdmin() || item.createdBy === state.user.id;
+    dialog.innerHTML = `
+      <div class="preview-shell">
+        <header class="preview-head">
+          <div class="preview-title">
+            <strong>${esc(item.title)}</strong>
+            <span class="muted small">第 ${position} / ${total} 件 · ${esc(item.category ? item.category.name : '未分类')}</span>
+          </div>
+          <div class="preview-nav">
+            ${canEdit ? `<button class="btn small primary" type="button" data-action="preview-edit" data-id="${esc(item.id)}">编辑</button>` : ''}
+            <button class="btn small ghost" type="button" data-action="preview-prev"${total <= 1 ? ' disabled' : ''} title="上一件（←）">←</button>
+            <button class="btn small ghost" type="button" data-action="preview-next"${total <= 1 ? ' disabled' : ''} title="下一件（→）">→</button>
+            <button class="btn small ghost" type="button" data-action="preview-close" title="关闭（Esc）">关闭</button>
+          </div>
+        </header>
+        <div class="preview-stage">${previewAssetHtml(item)}</div>
+        <footer class="preview-foot">
+          <div class="preview-meta">
+            ${previewMetaHtml(item)}
+            <div class="muted small">${esc(item.creatorEmail || '—')}${item.description ? ` · ${esc(item.description)}` : ''}</div>
+          </div>
+          <div class="preview-actions">
+            ${canEdit ? `<button class="btn small" type="button" data-action="preview-upload" data-id="${esc(item.id)}">${item.hasAsset ? '换文件' : '上传文件'}</button>` : ''}
+            <a class="btn small ghost" href="${esc(item.url)}" target="_blank" rel="noopener">新窗口打开</a>
+          </div>
+        </footer>
+      </div>`;
+  }
+
+  function openPreview(item) {
+    if (!item) return;
+    const items = previewItems();
+    const index = items.findIndex((row) => row.id === item.id);
+    previewState.index = index >= 0 ? index : 0;
+    if (!items.length) return;
+    const dialog = $('#preview-dialog');
+    if (!dialog) return;
+    renderPreview();
+    if (dialog.open) return;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+  }
+
+  function closePreview() {
+    const dialog = $('#preview-dialog');
+    if (!dialog) return;
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
+    dialog.innerHTML = '';
+    previewState.index = -1;
+  }
+
+  function stepPreview(delta) {
+    const items = previewItems();
+    if (items.length <= 1) return;
+    previewState.index = (previewState.index + delta + items.length) % items.length;
+    renderPreview();
+  }
+
   // ------------------------------------------------------------------ 认证
   function showAuth(mode) {
     $('#boot').classList.add('hidden');
@@ -1364,6 +1483,10 @@
     const thumb = thumbHtml(item);
     const canEdit = isAdmin() || item.createdBy === state.user.id;
     const actions = [];
+    if (item.url) {
+      // 除了点缩略图，行内再给一个显式「预览」——窄屏/触屏没有 hover 时也一眼能找到
+      actions.push(`<button class="btn small" type="button" data-action="preview-wallpaper" data-id="${esc(item.id)}">预览</button>`);
+    }
     if (canEdit) {
       actions.push(`<button class="btn small" type="button" data-action="upload-wallpaper" data-id="${esc(item.id)}">${item.hasAsset ? '换文件' : '上传'}</button>`);
       actions.push(`<button class="btn small" type="button" data-action="edit-wallpaper" data-id="${esc(item.id)}">编辑</button>`);
@@ -1417,7 +1540,9 @@
     return `
       <tr${item.needsVariant ? ' class="needs-variant"' : ''}>
         <td class="pick"><input type="checkbox" class="wp-pick" value="${esc(item.id)}" aria-label="选择这件作品"></td>
-        <td>${thumb}</td>
+        <td>${item.url
+          ? `<button class="thumb-btn" type="button" data-action="preview-wallpaper" data-id="${esc(item.id)}" title="预览作品（不进入编辑）">${thumb}<span class="thumb-zoom">预览</span></button>`
+          : thumb}</td>
         <td>
           <div class="title-cell">
             <strong>${esc(item.title)}</strong>
@@ -1778,6 +1903,13 @@
     const editing = Boolean(item);    openDialog(`
       <form id="wallpaper-form">
         <h3>${editing ? '编辑壁纸' : '新增壁纸'}</h3>
+        ${editing ? `<div class="edit-preview">
+          <div class="edit-preview-stage">${previewAssetHtml(item, { autoplay: false })}</div>
+          <div class="edit-preview-side">
+            <span class="muted small">当前文件 · ${esc(formatLabel(item.mime))}${item.width ? ` · ${item.width}×${item.height}` : ''} · ${formatBytes(item.bytes)}</span>
+            <button class="btn small" type="button" data-action="preview-wallpaper" data-id="${esc(item.id)}">放大预览</button>
+          </div>
+        </div>` : ''}
         <label>标题<input id="wp-title" required maxlength="120" value="${esc(item ? item.title : '')}" placeholder="例如：夜雨霓虹"></label>
         <label>描述<textarea id="wp-desc" rows="2" maxlength="400" placeholder="一句话说明这张壁纸（可选）">${esc(item ? item.description : '')}</textarea></label>
         ${editing ? `<p class="hint">链接标识（slug）：<code>${esc(item.slug)}</code>　用来拼分享链接，创建后不能改</p>` : ''}
@@ -2013,17 +2145,17 @@
       <button class="btn" type="button" data-action="new-tag">＋ 新建标签</button>
       <button class="btn primary" type="button" data-action="new-category">＋ 新建分类</button>`;
     $('#view').innerHTML = `
-      <div class="category-columns">
-        <section class="status-group">
-          <h3 class="group-title">前台模块分类<span class="count">${state.categories.length}</span></h3>
+      <div class="category-stack">
+        <details class="status-group category-section">
+          <summary class="group-title">前台模块分类<span class="count">${state.categories.length}</span></summary>
           <p class="muted small">前台顶部的模块，顺序即展示顺序。「全部」「喜欢」是前台虚拟状态，不在这里建。</p>
           <div id="cat-table"></div>
-        </section>
-        <section class="status-group">
-          <h3 class="group-title">标签分类<span class="count">${state.tags.length}</span></h3>
+        </details>
+        <details class="status-group category-section" open>
+          <summary class="group-title">标签分类<span class="count">${state.tags.length}</span></summary>
           <p class="muted small">前台筛选栏第二行。还被作品用着的标签删不掉，要先把那些作品改掉。</p>
           <div id="tag-table"><p class="muted">加载中…</p></div>
-        </section>
+        </details>
       </div>`;
     renderCategoryRows();
     await renderTagRows();
@@ -2065,39 +2197,67 @@
           </select>
           <span class="muted small">${moduleId ? `当前模块：${esc(moduleName)} · 标签 ${visible.length} 个` : `共 ${visible.length} 个标签`}</span>
         </div>
-        <table class="table">
-          <thead><tr><th>顺序</th><th>名称</th><th>归属</th><th>作品数</th><th>操作</th></tr></thead>
-          <tbody>${visible.map((tag, index) => `
-            <tr>
-              <td>
-                <button class="btn small ghost" type="button" data-action="tag-up" data-id="${esc(tag.id)}" ${index === 0 ? 'disabled' : ''}>↑</button>
-                <button class="btn small ghost" type="button" data-action="tag-down" data-id="${esc(tag.id)}" ${index === visible.length - 1 ? 'disabled' : ''}>↓</button>
-              </td>
-              <td><input data-field="tag-name" data-id="${esc(tag.id)}" value="${esc(tag.name)}" maxlength="24"></td>
-              <td><select data-field="tag-category" data-id="${esc(tag.id)}">${tagCategoryOptions(tag.categoryId)}</select></td>
-              <td class="muted">${counts.get(tag.name) ?? 0}</td>
-              <td class="actions">
-                <button class="btn small" type="button" data-action="save-tag" data-id="${esc(tag.id)}">保存</button>
-                <button class="btn small danger" type="button" data-action="delete-tag" data-id="${esc(tag.id)}" data-name="${esc(tag.name)}">删除</button>
-              </td>
-            </tr>
-            <tr class="subtag-row">
-              <td></td>
-              <td colspan="4">
-                <div class="subtag-list">
-                  <span class="subtag-label">子标签</span>
-                  ${subtagsOf(tag.id).map(chip).join('') || '<span class="muted small">还没有</span>'}
-                  <input class="subtag-input" data-tag="${esc(tag.id)}" maxlength="40" placeholder="＋ 新子标签，回车添加">
+        <div class="tag-accordion">
+          ${visible.length ? visible.map((tag, index) => {
+            const owner = tag.categoryId
+              ? (state.categories.find((category) => category.id === tag.categoryId)?.name || '未知分类')
+              : '全局';
+            const subs = subtagsOf(tag.id);
+            return `<details class="tag-card" data-tag-id="${esc(tag.id)}"${state.openTagId === tag.id ? ' open' : ''}>
+              <summary class="tag-summary">
+                <span class="tag-name">${esc(tag.name)}</span>
+                <span class="tag-owner">${esc(owner)}</span>
+                <span class="tag-count">${counts.get(tag.name) ?? 0} 件</span>
+                <span class="tag-subcount">${subs.length} 个子标签</span>
+                <span class="tag-toggle"></span>
+              </summary>
+              <div class="tag-body">
+                <div class="tag-edit">
+                  <label>名称<input data-field="tag-name" data-id="${esc(tag.id)}" value="${esc(tag.name)}" maxlength="24"></label>
+                  <label>归属<select data-field="tag-category" data-id="${esc(tag.id)}">${tagCategoryOptions(tag.categoryId)}</select></label>
+                  <div class="tag-actions">
+                    <button class="btn small ghost" type="button" data-action="tag-up" data-id="${esc(tag.id)}" ${index === 0 ? 'disabled' : ''}>↑</button>
+                    <button class="btn small ghost" type="button" data-action="tag-down" data-id="${esc(tag.id)}" ${index === visible.length - 1 ? 'disabled' : ''}>↓</button>
+                    <button class="btn small" type="button" data-action="save-tag" data-id="${esc(tag.id)}">保存</button>
+                    <button class="btn small danger" type="button" data-action="delete-tag" data-id="${esc(tag.id)}" data-name="${esc(tag.name)}">删除</button>
+                  </div>
                 </div>
-              </td>
-            </tr>`).join('')}</tbody>
-        </table>
+                <details class="subtag-fold">
+                  <summary>
+                    <span class="subtag-label">子标签</span>
+                    <span class="subtag-count">${subs.length} 个</span>
+                    <span class="subtag-toggle"></span>
+                  </summary>
+                  <div class="subtag-list">
+                    ${subs.map(chip).join('') || '<span class="muted small">还没有</span>'}
+                    <input class="subtag-input" data-tag="${esc(tag.id)}" maxlength="40" placeholder="＋ 新子标签，回车添加">
+                  </div>
+                </details>
+              </div>
+            </details>`;
+          }).join('') : '<p class="muted small">这个模块下还没有标签。</p>'}
+        </div>
         ${unassigned.length ? `
           <div class="subtag-unassigned">
             <span class="subtag-label">未归类</span>
             ${unassigned.map(looseChip).join('')}
             <span class="muted small">（这些是作品里用过、还没挂到具体标签下的子标签，挂靠后可在标签下统一管理）</span>
           </div>` : ''}`;
+
+      // 折叠式：同一时间只展开一个标签，避免子标签铺满整页
+      const cards = Array.from(host.querySelectorAll('details.tag-card'));
+      for (const card of cards) {
+        card.addEventListener('toggle', () => {
+          if (card.open) {
+            state.openTagId = card.dataset.tagId || null;
+            for (const other of cards) {
+              if (other !== card && other.open) other.open = false;
+            }
+          } else if (state.openTagId === card.dataset.tagId) {
+            state.openTagId = null;
+          }
+        });
+      }
 
       const moduleSelect = $('#tag-module-filter');
       if (moduleSelect) {
@@ -2767,6 +2927,24 @@
   }
 
   // ------------------------------------------------------------------ 事件
+  const previewDialogEl = $('#preview-dialog');
+  if (previewDialogEl) {
+    // 点遮罩关闭；Esc 由原生 dialog 处理
+    previewDialogEl.addEventListener('click', (event) => {
+      if (event.target === previewDialogEl) closePreview();
+    });
+  }
+  document.addEventListener('keydown', (event) => {
+    const dialog = $('#preview-dialog');
+    if (!dialog || !dialog.open) return;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      stepPreview(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      stepPreview(1);
+    }
+  });
   document.addEventListener('click', (event) => {
     const navButton = event.target.closest('.nav-item');
     if (navButton) {
@@ -2798,6 +2976,30 @@
         break;
       case 'edit-wallpaper':
         if (item) wallpaperDialog(item);
+        break;
+      case 'preview-wallpaper':
+        if (item) openPreview(item);
+        break;
+      case 'preview-close':
+        closePreview();
+        break;
+      case 'preview-prev':
+        stepPreview(-1);
+        break;
+      case 'preview-next':
+        stepPreview(1);
+        break;
+      case 'preview-edit':
+        if (item) {
+          closePreview();
+          wallpaperDialog(item);
+        }
+        break;
+      case 'preview-upload':
+        if (id) {
+          closePreview();
+          uploadForExisting(id);
+        }
         break;
       case 'upload-wallpaper':
         if (id) uploadForExisting(id);

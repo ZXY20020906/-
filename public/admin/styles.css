@@ -270,11 +270,84 @@ a.btn { color: var(--text); text-decoration: none; display: inline-flex; align-i
 .tag-module-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
 }
 
-.tag-module-bar select { min-width: 150px; }
+.tag-module-bar select { min-width: 150px; max-width: 260px; }
+.tag-module-bar .muted { white-space: nowrap; }
+
+/* 标签分类：折叠式手风琴。默认只显示一行摘要，点开才看编辑项 + 子标签。 */
+.tag-accordion { display: grid; gap: 8px; }
+.tag-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-card);
+  overflow: hidden;
+}
+.tag-card[open] { border-color: rgba(124, 108, 255, 0.45); }
+.tag-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.tag-summary::-webkit-details-marker { display: none; }
+.tag-summary::before {
+  content: '▸';
+  color: var(--muted);
+  width: 14px;
+  transition: transform 0.15s ease;
+}
+.tag-card[open] .tag-summary::before { content: '▾'; }
+.tag-name { font-weight: 500; min-width: 96px; }
+.tag-owner { color: var(--muted); font-size: 12px; }
+.tag-count { color: #c7b3ff; font-size: 12px; }
+.tag-subcount { color: var(--muted); font-size: 12px; }
+.tag-toggle { margin-left: auto; color: var(--muted); font-size: 11px; }
+.tag-toggle::after { content: '展开'; }
+.tag-card[open] .tag-toggle::after { content: '收起'; }
+.tag-body {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+.tag-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.tag-edit label { display: grid; gap: 4px; font-size: 11px; color: var(--muted); }
+.tag-edit input, .tag-edit select { min-width: 140px; }
+.tag-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+
+/* 子标签再折一层：标签卡展开后，先看到「子标签 N 个」，点开才铺 chips */
+.subtag-fold { border-top: 1px dashed var(--line); padding-top: 8px; }
+.subtag-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.subtag-fold > summary::-webkit-details-marker { display: none; }
+.subtag-fold > summary::before { content: '▸'; font-size: 11px; color: var(--muted); }
+.subtag-fold[open] > summary::before { content: '▾'; }
+.subtag-count { color: var(--muted); }
+.subtag-toggle { margin-left: auto; font-size: 11px; }
+.subtag-toggle::after { content: '展开'; }
+.subtag-fold[open] .subtag-toggle::after { content: '收起'; }
+.subtag-fold .subtag-list { padding-top: 8px; }
 
 /* 子标签：挂在标签行下面的一小排 */
 .subtag-row td { border-bottom: 1px solid var(--line); padding-top: 0; }
@@ -499,13 +572,33 @@ a.btn { color: var(--text); text-decoration: none; display: inline-flex; align-i
 
 .import-strip .spacer { flex: 1; }
 
-/* 分类页：模块分类和标签分类并排，不再上下堆 */
-.category-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 22px;
-  align-items: start;
+/* 分类页：模块分类 / 标签分类各是一段可折叠区，上下排列，一次只展开需要看的那段 */
+.category-stack { display: grid; gap: 14px; }
+.category-stack .status-group { margin: 0; }
+.category-section > summary.group-title {
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-card);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
 }
+.category-section > summary.group-title::-webkit-details-marker { display: none; }
+.category-section > summary.group-title::before {
+  content: '▸';
+  color: var(--muted);
+  font-size: 12px;
+}
+.category-section[open] > summary.group-title::before { content: '▾'; }
+.category-section[open] > summary.group-title {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-color: rgba(124, 108, 255, 0.45);
+}
+.category-section > p { padding: 8px 14px 0; margin: 0; }
+.category-section > div { padding: 8px 14px 14px; }
 
 @media (max-width: 1000px) {
   .category-columns { grid-template-columns: minmax(0, 1fr); }
@@ -700,3 +793,122 @@ tr.needs-variant td { background: rgba(251, 191, 36, 0.06); }
 
 /* 门 1：桌宠包徽标（列表里直接看到「宠物 · 帧数 · 状态数」） */
 .badge.pet { color: #c4b5fd; border-color: #3f3358; background: #1b1630; }
+
+/* ---------------------------------------------------------------- 作品预览 */
+/* 列表缩略图：可点开大图；hover 才浮出「预览」提示，避免抢走标题注意力 */
+.thumb-btn {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: zoom-in;
+}
+.thumb-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.thumb-zoom {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 9px;
+  line-height: 1.4;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.thumb-btn:hover .thumb-zoom,
+.thumb-btn:focus-visible .thumb-zoom { opacity: 1; }
+
+/* 大图预览：占满可用高度、内容 object-fit:contain；← → 切换，Esc 关闭 */
+.preview-dialog {
+  width: min(1120px, calc(100vw - 24px));
+  max-width: 1120px;
+  background: #0b0c11;
+  overflow: hidden;
+}
+.preview-dialog::backdrop { background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(4px); }
+.preview-shell { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
+.preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.preview-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.preview-title strong {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preview-nav { display: flex; gap: 6px; flex-shrink: 0; }
+.preview-stage {
+  display: grid;
+  place-items: center;
+  min-height: 280px;
+  height: calc(100vh - 300px);
+  max-height: calc(100vh - 260px);
+  padding: 10px;
+  background: #050609;
+  overflow: hidden;
+}
+.preview-media {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #000;
+}
+.preview-empty { padding: 64px 20px; color: var(--muted); font-size: 13px; text-align: center; }
+/* 选择器要压过 `.dialog footer`（0,1,1）：否则 meta/actions 会被推到右侧并换行 */
+.preview-dialog .preview-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  margin-top: 0;
+}
+.preview-meta { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.preview-badges, .preview-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.preview-badges .badge.fmt { color: var(--muted); }
+.preview-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* 编辑弹层里的当前文件小预览：改标题/标签时仍能看到原图 */
+.edit-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0d0e14;
+}
+.edit-preview-stage {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 180px;
+  height: 110px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #050609;
+}
+.edit-preview-stage .preview-media { max-width: 100%; max-height: 100%; }
+.edit-preview-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 12px; }
+
+@media (max-width: 720px) {
+  .preview-stage { height: calc(100vh - 360px); }
+  .edit-preview { flex-direction: column; align-items: stretch; }
+  .edit-preview-stage { width: 100%; }
+}
